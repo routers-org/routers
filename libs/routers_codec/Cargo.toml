@@ -4,7 +4,7 @@ version = "0.3.0"
 edition = "2024"
 include = ["docs/**", "build.rs", "proto/**", "src/**"]
 description = "Encoding and Decoding Primitives for Routers"
-license = "GPL-3.0-or-later"
+license = "PolyForm-Noncommercial-1.0.0"
 repository = "https://github.com/routers-org/routers"
 
 [lib]

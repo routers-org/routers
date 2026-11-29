@@ -2,7 +2,7 @@
   "name": "@routers-org/timezone",
   "version": "0.0.0-managed",
   "description": "Resolve the IANA timezone of a point, bounding box, or polygon in the browser or Node: the Routers timezone resolver as a WebAssembly component, transpiled to typed ES modules.",
-  "license": "GPL-3.0-or-later",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/routers-org/routers.git",
