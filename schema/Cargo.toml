@@ -4,7 +4,7 @@ version = "0.4.0"
 edition = "2024"
 include = ["src/**/*"]
 description = "Protobuf Schema for Routers"
-license = "GPL-3.0-or-later"
+license = "PolyForm-Noncommercial-1.0.0"
 repository = "https://github.com/routers-org/routers"
 
 [dependencies]

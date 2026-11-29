@@ -2,7 +2,7 @@
 name = "routers_trellis"
 version = "0.2.2"
 edition = "2024"
-license = "GPL-3.0-or-later"
+license = "PolyForm-Noncommercial-1.0.0"
 description = "Transition Graph Trellis Structure"
 repository = "https://github.com/routers-org/routers"
 

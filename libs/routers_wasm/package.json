@@ -2,7 +2,7 @@
   "name": "@routers-org/router",
   "version": "0.0.0-managed",
   "description": "Map-match, route, and run proximity queries in the browser or Node: the Routers engine as a WebAssembly component, transpiled to typed ES modules.",
-  "license": "GPL-3.0-or-later",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/routers-org/routers.git",

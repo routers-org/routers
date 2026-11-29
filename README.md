@@ -18,8 +18,10 @@ Routers is a set of routing tools designed for system-agnostic maps.
 
 ## Licensing
 
-This software is **free for non-commercial, academic, and evaluation use**, and follows Apache 2.0.
+Routers is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is free for
+personal, academic, research, hobby and other noncommercial use, and for use by charities,
+educational institutions, public research organizations and government bodies.
 
-If you intend to use this software in a for-profit environment, deploy it to a production server, 
-or integrate it into a commercial product, you must purchase an annual or perpetual commercial license, 
-by contacting the author at contact@bennjii.dev.
+Any other use, including use in a for-profit environment, on a production server or in a commercial
+product, needs a commercial license. Commercial licenses (annual or perpetual) are issued only by
+the author. Contact contact@bennjii.dev.
