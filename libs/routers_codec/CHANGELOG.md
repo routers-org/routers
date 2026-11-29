@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.1] - 2026-11-29
+
+### 🐛 Bug Fixes
+
+- Re-license to Polyform Noncommercial 1.0.0
+- Rm file from git track
+
+
+
 ## [0.3.0] - 2026-11-02
 
 ### ⚙️ Miscellaneous Tasks

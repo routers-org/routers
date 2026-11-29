@@ -1,6 +1,6 @@
 [package]
 name = "routers_geo"
-version = "0.1.8"
+version = "0.1.9"
 edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"
 description = "Geospatial Utilities for Routers"
