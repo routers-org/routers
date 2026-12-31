@@ -11,6 +11,7 @@ routers_fixtures = { workspace = true }
 routers_transition = { workspace = true }
 routers_shard = { workspace = true }
 routers_realtime = { workspace = true }
+jiff = { workspace = true }
 
 log = { workspace = true }
 anyhow = { workspace = true }

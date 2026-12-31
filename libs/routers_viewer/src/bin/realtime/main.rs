@@ -42,8 +42,8 @@ struct Args {
     trace_capacity: usize,
 
     /// Vehicles with no events for this many seconds are evicted.
-    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "120s")]
-    idle_ttl: Duration,
+    #[arg(long, env, default_value = "120s")]
+    idle_ttl: jiff::SignedDuration,
 }
 
 #[tokio::main]
@@ -84,7 +84,7 @@ async fn main() -> Result<()> {
                 ctx,
                 source,
                 args.trace_capacity,
-                args.idle_ttl,
+                args.idle_ttl.unsigned_abs(),
             )))
         }),
     )

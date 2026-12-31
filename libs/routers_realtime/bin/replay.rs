@@ -21,7 +21,9 @@ use futures::{StreamExt, future::BoxFuture, stream::FuturesUnordered};
 use geo::Point;
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressState, ProgressStyle};
 use indicatif_log_bridge::LogWrapper;
+use itertools::izip;
 use log::{debug, info, warn};
+use polars::prelude::*;
 use routers_realtime::{
     bus,
     event::{Payload, VehicleId},
@@ -117,69 +119,30 @@ struct Args {
     summary_json: Option<PathBuf>,
 }
 
-// 2026-04-01 03:40:02 UTC, or 2026-04-01 03:40:02.123456 UTC. The zone label
-// is ignored and the time read as UTC.
-const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S%.f";
+// 2026-04-01 03:40:02 UTC, or 2026-04-01 03:40:02.123456 UTC
+const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S %Z";
+const TIME_FORMAT_FRACTIONAL: &str = "%Y-%m-%d %H:%M:%S%.f %Z";
 
 // Column names
 const VEHICLE_ID_COL: &str = "VehicleID";
+
+const PROVIDER_COL: &str = "Provider";
 const EVENT_TIME_COL: &str = "EventTime";
+
 const LATITUDE_COL: &str = "Latitude";
 const LONGITUDE_COL: &str = "Longitude";
 
-/// One input observation, its vehicle already hashed to the wire id.
-struct Row {
-    vehicle: VehicleId,
-    micros: i64,
-    point: Point,
-}
-
-fn parse_event_time(value: &str) -> anyhow::Result<i64> {
-    let civil = value.rsplit_once(' ').map_or(value, |(time, _zone)| time);
-    Ok(jiff::civil::DateTime::strptime(TIME_FORMAT, civil)?
-        .to_zoned(jiff::tz::TimeZone::UTC)?
-        .timestamp()
-        .as_microsecond())
-}
-
-/// Reads the CSV into rows sorted by event time. Rows without a vehicle are skipped.
-fn load_rows(path: &std::path::Path) -> anyhow::Result<Vec<Row>> {
-    let mut reader = csv::Reader::from_path(path)?;
-    let headers = reader.headers()?.clone();
-    let column = |name: &str| {
-        headers
-            .iter()
-            .position(|h| h == name)
-            .with_context(|| format!("missing column {name}"))
-    };
-    let (vehicle, time, lat, lon) = (
-        column(VEHICLE_ID_COL)?,
-        column(EVENT_TIME_COL)?,
-        column(LATITUDE_COL)?,
-        column(LONGITUDE_COL)?,
-    );
-
-    let mut rows = Vec::new();
-    for (line, record) in reader.records().enumerate() {
-        let record = record?;
-        let field = |i: usize| record.get(i).unwrap_or_default();
-        if field(vehicle).is_empty() {
-            continue;
-        }
-        let row = (|| {
-            Ok::<_, anyhow::Error>(Row {
-                // The id contract (schema: realtime/v1/event.proto): the FNV-1a
-                // 64-bit hash of the upstream string, as an integer.
-                vehicle: VehicleId(partition::fnv1a(field(vehicle).as_bytes())),
-                micros: parse_event_time(field(time))?,
-                point: Point::new(field(lon).parse()?, field(lat).parse()?),
-            })
-        })()
-        .with_context(|| format!("row {}", line + 2))?;
-        rows.push(row);
-    }
-    rows.sort_by_key(|row| row.micros);
-    Ok(rows)
+fn parse_datetime(fmt: &str) -> Expr {
+    col(EVENT_TIME_COL).str().to_datetime(
+        Some(TimeUnit::Microseconds),
+        None,
+        StrptimeOptions {
+            format: Some(fmt.into()),
+            strict: false,
+            ..Default::default()
+        },
+        lit("raise"),
+    )
 }
 
 #[tokio::main]
@@ -217,15 +180,29 @@ async fn main() -> anyhow::Result<()> {
     ingress.ensure_streams(args.streams, &raw_cfg).await?;
 
     let load_started = Instant::now();
-    let df = load_rows(&args.file).context("could not load the input CSV")?;
+    let df = LazyCsvReader::new(args.file.clone())
+        .with_has_header(true)
+        .finish()?
+        .sort([EVENT_TIME_COL], SortMultipleOptions::default())
+        .select([
+            col(VEHICLE_ID_COL),
+            col(PROVIDER_COL),
+            parse_datetime(TIME_FORMAT).fill_null(parse_datetime(TIME_FORMAT_FRACTIONAL)),
+            col(LATITUDE_COL),
+            col(LONGITUDE_COL),
+        ])
+        .collect()
+        .map_err(|e| anyhow::anyhow!("dataframe parse: {e}"))?;
     let input_load_seconds = load_started.elapsed().as_secs_f64();
 
-    let n = df.len();
-    let (Some(first), Some(last)) = (df.first(), df.last()) else {
+    let n = df.height();
+    if n == 0 {
         debug!("no events found.");
         return Ok(());
-    };
-    let (min, max) = (first.micros as u64, last.micros as u64);
+    }
+
+    let times = df.column(EVENT_TIME_COL)?.datetime()?;
+    let (min, max) = (times.min().unwrap() as u64, times.max().unwrap() as u64);
     let timespan_s = Duration::from_micros(max - min).as_secs_f64();
 
     debug!("loaded {n:>7} events spanning {timespan_s:.1} s");
@@ -325,7 +302,7 @@ async fn main() -> anyhow::Result<()> {
         pg.reset();
 
         debug!("loop {iteration}/{0}", args.loops);
-        let rows = rows_of(&df);
+        let rows = rows_of(&df).context("could not deserialize rows from dataframe")?;
 
         let selected = rows.skip(args.skip_events).take(selected_rows);
         let copies = args.vehicle_copies;
@@ -561,11 +538,17 @@ fn copied_vehicle(original: VehicleId, copy: usize) -> VehicleId {
     VehicleId(partition::fnv1a(&input))
 }
 
-fn validate_vehicle_copies(df: &[Row], copies: usize) -> anyhow::Result<()> {
+fn validate_vehicle_copies(df: &DataFrame, copies: usize) -> anyhow::Result<()> {
     if copies == 1 {
         return Ok(());
     }
-    let originals: HashSet<VehicleId> = df.iter().map(|row| row.vehicle).collect();
+    let originals: HashSet<VehicleId> = df
+        .column(VEHICLE_ID_COL)?
+        .str()?
+        .into_iter()
+        .flatten()
+        .map(|value| VehicleId(partition::fnv1a(value.as_bytes())))
+        .collect();
     let mut mapped = HashSet::with_capacity(originals.len().saturating_mul(copies));
     for copy in 0..copies {
         for &original in &originals {
@@ -926,41 +909,39 @@ fn report_totals(summary: &ReplaySummary) {
     }
 }
 
-fn rows_of(df: &[Row]) -> impl Iterator<Item = (u64, Payload)> + '_ {
-    df.iter().map(|row| {
+fn rows_of(df: &DataFrame) -> PolarsResult<impl Iterator<Item = (u64, Payload)> + '_> {
+    let vehicle = df.column(VEHICLE_ID_COL)?.str()?;
+    let provider = df.column(PROVIDER_COL)?.str()?;
+    let etime = df.column(EVENT_TIME_COL)?.datetime()?;
+    let lat = df.column(LATITUDE_COL)?.f64()?;
+    let lon = df.column(LONGITUDE_COL)?.f64()?;
+
+    Ok(izip!(
+        vehicle.into_iter(),
+        provider.into_iter(),
+        etime.into_iter(),
+        lat.into_iter(),
+        lon.into_iter()
+    )
+    .filter_map(|(vehicle, _, etime, lat, lon)| {
+        // The id contract (schema: realtime/v1/event.proto): the FNV-1a
+        // 64-bit hash of the upstream string, as an integer.
+        let vehicle_id = partition::fnv1a(vehicle?.as_bytes());
+
         let payload = Payload {
-            vehicle_id: row.vehicle,
-            timestamp: jiff::Timestamp::from_microsecond(row.micros).unwrap_or_default(),
-            point: row.point,
+            vehicle_id: VehicleId(vehicle_id),
+            // The column is parsed as microseconds since the Unix epoch.
+            timestamp: jiff::Timestamp::from_microsecond(etime.unwrap_or_default())
+                .unwrap_or_default(),
+            point: Point::new(lon.unwrap(), lat.unwrap()),
         };
-        (row.micros as u64, payload)
-    })
+
+        Some((etime.unwrap() as u64, payload))
+    }))
 }
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn loads_csv_sorted_with_whole_and_fractional_times() {
-        let path = std::env::temp_dir().join(format!("replay-load-{}.csv", std::process::id()));
-        std::fs::write(
-            &path,
-            "VehicleID,Provider,EventTime,Latitude,Longitude\n\
-             b,p,2026-04-01 03:40:02.5 UTC,-33.0,151.0\n\
-             ,p,2026-04-01 03:40:00 UTC,-33.0,151.0\n\
-             a,p,2026-04-01 03:40:02 UTC,-34.0,150.0\n",
-        )
-        .unwrap();
-        let rows = load_rows(&path).unwrap();
-        std::fs::remove_file(&path).unwrap();
-
-        assert_eq!(rows.len(), 2, "the row without a vehicle is skipped");
-        assert_eq!(rows[0].micros, 1_775_014_802_000_000);
-        assert_eq!(rows[1].micros, 1_775_014_802_500_000);
-        assert_eq!(rows[0].vehicle, VehicleId(partition::fnv1a(b"a")));
-        assert_eq!(rows[0].point, Point::new(150.0, -34.0));
-        assert!(parse_event_time("not a time").is_err());
-    }
-
     use std::collections::HashSet;
     use std::sync::{Arc, Mutex};
 
