@@ -11,8 +11,8 @@ use axum::extract::{Path, State};
 use bigtable_rs::bigtable::RowCell;
 use bigtable_rs::google::bigtable::v2::row_range::{EndKey, StartKey};
 use bigtable_rs::google::bigtable::v2::{RowFilter, RowRange};
-use chrono::{DateTime, Utc};
 use geo::{coord, point};
+use jiff::Timestamp;
 use log::info;
 use prost::Message;
 use routers_geo::TileItem;
@@ -112,7 +112,7 @@ impl TileQuery<Vec<RowRange>, RowFilter, MVTTile, Example> for Example {
         let (params, _) = query.params();
         let (z, x, y) = query.filter();
 
-        let format_key = |date: &DateTime<Utc>, hid: u64| {
+        let format_key = |date: &Timestamp, hid: u64| {
             format!("{:012}/{}/{}", hid, PREFIX, format_date(date)).into_bytes()
         };
 

@@ -108,7 +108,7 @@ struct Args {
 
     /// How long to wait for in-flight solves to finish on shutdown before
     /// abandoning them to redelivery.
-    #[arg(long, default_value = "20s", value_parser = humantime::parse_duration)]
+    #[arg(long, default_value = "20s", value_parser = routers_realtime::parse_duration)]
     grace: Duration,
 
     /// The largest wire buffer a job may decode to; enforced before decode so a

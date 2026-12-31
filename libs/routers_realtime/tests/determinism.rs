@@ -21,7 +21,6 @@ use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDateTime;
 use geo::Point;
 use routers_codec::osm::{OsmEdgeMetadata, OsmEntryId};
 use routers_network::Metadata;
@@ -56,10 +55,12 @@ fn vehicle_traces(csv: &Path, rows: usize) -> BTreeMap<u64, Vec<Origin>> {
         .skip(1)
         .filter_map(|line| {
             let fields: Vec<&str> = line.split(',').collect();
-            let time = NaiveDateTime::parse_from_str(fields.get(3)?, "%Y-%m-%d %H:%M:%S UTC")
+            let time = jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M:%S UTC", fields.get(3)?)
                 .ok()?
-                .and_utc()
-                .timestamp_micros();
+                .to_zoned(jiff::tz::TimeZone::UTC)
+                .ok()?
+                .timestamp()
+                .as_microsecond();
             let lat: f64 = fields.get(4)?.parse().ok()?;
             let lon: f64 = fields.get(5)?.parse().ok()?;
             Some((time, fields.get(1)?.to_string(), Point::new(lon, lat)))

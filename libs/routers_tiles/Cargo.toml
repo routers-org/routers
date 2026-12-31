@@ -18,7 +18,7 @@ serde_qs = "0.15.0"
 prost = { workspace = true }
 
 fast_hilbert = { version = "2.0.1" }
-chrono = "0.4.41"
+jiff = { workspace = true }
 log = { version = "0.4.27", features = [] }
 serde = { version = "1.0.219", features = ["derive"] }
 strum = { workspace = true }
@@ -30,6 +30,7 @@ schema = { workspace = true }
 
 [dev-dependencies]
 futures = "0.3.31"
+serde_json = { workspace = true }
 routers_rpc = { path = "../routers_rpc", features = ["telemetry"] }
 
 tokio = { workspace = true }

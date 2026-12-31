@@ -15,7 +15,6 @@ use alloc::sync::Arc;
 use core::time::Duration;
 
 use async_nats::HeaderMap;
-use chrono::{DateTime, Utc};
 use geo::{Point, point};
 use tokio::task::JoinHandle;
 
@@ -454,7 +453,7 @@ impl Fleet {
         let partition = self.partition_of(vehicle);
         let payload = Payload {
             vehicle_id: VehicleId(vehicle),
-            timestamp: DateTime::<Utc>::from_timestamp_micros(ts_us).expect("valid stamp"),
+            timestamp: jiff::Timestamp::from_microsecond(ts_us).expect("valid stamp"),
             point,
         };
         let bytes = payload.encode().expect("payload encodes");

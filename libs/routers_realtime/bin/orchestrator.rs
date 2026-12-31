@@ -139,7 +139,7 @@ struct Args {
     shard_queue_capacity: usize,
 
     /// How long the raw journal retains an event — the bound on how far recovery can rewind.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "15m")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "15m")]
     raw_retention: Duration,
 
     /// Unacknowledged raw events each partition's consumer may hold; the stream buffers, nothing is dropped.
@@ -147,15 +147,15 @@ struct Args {
     raw_max_ack_pending: i64,
 
     /// How long the broker waits for a raw ack before redelivering.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "60s")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "60s")]
     raw_ack_wait: Duration,
 
     /// How long committed matched output is retained for materialisers and observers to catch up.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "15m")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "15m")]
     output_retention: Duration,
 
     /// How long a committed checkpoint survives without a fresh commit.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "10m")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "10m")]
     checkpoint_ttl: Duration,
 
     /// Most solve jobs that may be outstanding across the whole process.
@@ -175,7 +175,7 @@ struct Args {
     admit_region_bytes: u64,
 
     /// The largest time gap between committed observations that still continues one journey; a larger gap resets the segment.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "120s")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "120s")]
     gap: Duration,
 
     /// The largest straight-line jump (metres) not treated as a teleport.
@@ -187,15 +187,15 @@ struct Args {
     parked_limit: usize,
 
     /// How long a vehicle may sit idle before its checkpoint is evicted from the worker's local map.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "10m")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "10m")]
     idle_ttl: Duration,
 
     /// How long shutdown waits for in-flight commits to quiesce before the worker returns.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "20s")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "20s")]
     grace: Duration,
 
     /// How long a publish waits for the broker's ack before being retried byte-identically.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "5s")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "5s")]
     ack_timeout: Duration,
 
     /// Address for Kubernetes liveness and readiness probes.
@@ -218,7 +218,7 @@ struct Args {
     /// With `--commit-mode deferred`: the oldest an unpersisted commit may get
     /// before its vehicle's checkpoint is due. Bounds replay after a crash;
     /// raw retention must comfortably exceed it.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "2s")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "2s")]
     checkpoint_interval: Duration,
 
     /// With `--commit-mode deferred`: checkpoint persists in flight per partition.
@@ -227,7 +227,7 @@ struct Args {
 
     /// How long a trip-less request to a vehicle's sticky matcher may go
     /// unanswered before the full request is resent to the matcher queue group.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "500ms")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "500ms")]
     sticky_request_retry: Duration,
 }
 

@@ -42,7 +42,7 @@ struct Args {
     trace_capacity: usize,
 
     /// Vehicles with no events for this many seconds are evicted.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "120s")]
+    #[arg(long, env, value_parser = routers_realtime::parse_duration, default_value = "120s")]
     idle_ttl: Duration,
 }
 

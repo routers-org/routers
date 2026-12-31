@@ -37,7 +37,6 @@ web-time = "1"
 # Snapshot diffing (snapdiff bin)
 similar = "2"
 
-humantime = "2.1"
 
 [dev-dependencies]
 routers_fixtures = { workspace = true }
