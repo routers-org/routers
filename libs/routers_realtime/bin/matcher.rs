@@ -158,6 +158,7 @@ async fn main() -> anyhow::Result<()> {
     let metrics = Metrics::new();
 
     let args = Args::parse();
+    anyhow::ensure!(!args.grace.is_negative(), "--grace must not be negative");
     info!(?args, "matcher starting");
 
     let shutdown = Shutdown::from_signals();

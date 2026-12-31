@@ -13,7 +13,7 @@ use alloc::sync::Arc;
 use core::net::SocketAddr;
 use core::num::NonZeroUsize;
 use core::ops::RangeInclusive;
-use core::time::Duration;
+use jiff::SignedDuration;
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
@@ -140,7 +140,7 @@ struct Args {
 
     /// How long the raw journal retains an event — the bound on how far recovery can rewind.
     #[arg(long, env, default_value = "15m")]
-    raw_retention: jiff::SignedDuration,
+    raw_retention: SignedDuration,
 
     /// Unacknowledged raw events each partition's consumer may hold; the stream buffers, nothing is dropped.
     #[arg(long, env, default_value_t = 8)]
@@ -148,15 +148,15 @@ struct Args {
 
     /// How long the broker waits for a raw ack before redelivering.
     #[arg(long, env, default_value = "60s")]
-    raw_ack_wait: jiff::SignedDuration,
+    raw_ack_wait: SignedDuration,
 
     /// How long committed matched output is retained for materialisers and observers to catch up.
     #[arg(long, env, default_value = "15m")]
-    output_retention: jiff::SignedDuration,
+    output_retention: SignedDuration,
 
     /// How long a committed checkpoint survives without a fresh commit.
     #[arg(long, env, default_value = "10m")]
-    checkpoint_ttl: jiff::SignedDuration,
+    checkpoint_ttl: SignedDuration,
 
     /// Most solve jobs that may be outstanding across the whole process.
     #[arg(long, env, default_value_t = 4096)]
@@ -176,7 +176,7 @@ struct Args {
 
     /// The largest time gap between committed observations that still continues one journey; a larger gap resets the segment.
     #[arg(long, env, default_value = "120s")]
-    gap: jiff::SignedDuration,
+    gap: SignedDuration,
 
     /// The largest straight-line jump (metres) not treated as a teleport.
     #[arg(long, env, default_value_t = 2_000.0)]
@@ -188,15 +188,15 @@ struct Args {
 
     /// How long a vehicle may sit idle before its checkpoint is evicted from the worker's local map.
     #[arg(long, env, default_value = "10m")]
-    idle_ttl: jiff::SignedDuration,
+    idle_ttl: SignedDuration,
 
     /// How long shutdown waits for in-flight commits to quiesce before the worker returns.
     #[arg(long, env, default_value = "20s")]
-    grace: jiff::SignedDuration,
+    grace: SignedDuration,
 
     /// How long a publish waits for the broker's ack before being retried byte-identically.
     #[arg(long, env, default_value = "5s")]
-    ack_timeout: jiff::SignedDuration,
+    ack_timeout: SignedDuration,
 
     /// Address for Kubernetes liveness and readiness probes.
     #[arg(long, env, default_value = DEFAULT_HEALTH_ADDR)]
@@ -219,7 +219,7 @@ struct Args {
     /// before its vehicle's checkpoint is due. Bounds replay after a crash;
     /// raw retention must comfortably exceed it.
     #[arg(long, env, default_value = "2s")]
-    checkpoint_interval: jiff::SignedDuration,
+    checkpoint_interval: SignedDuration,
 
     /// With `--commit-mode deferred`: checkpoint persists in flight per partition.
     #[arg(long, env, default_value_t = 32)]
@@ -228,7 +228,7 @@ struct Args {
     /// How long a trip-less request to a vehicle's sticky matcher may go
     /// unanswered before the full request is resent to the matcher queue group.
     #[arg(long, env, default_value = "500ms")]
-    sticky_request_retry: jiff::SignedDuration,
+    sticky_request_retry: SignedDuration,
 }
 
 /// The command-line spelling of [`CommitMode`].
@@ -375,6 +375,20 @@ async fn main() -> Result<()> {
     let metrics = Metrics::new();
 
     let args = Args::parse();
+    for (flag, duration) in [
+        ("raw-retention", args.raw_retention),
+        ("raw-ack-wait", args.raw_ack_wait),
+        ("output-retention", args.output_retention),
+        ("checkpoint-ttl", args.checkpoint_ttl),
+        ("gap", args.gap),
+        ("idle-ttl", args.idle_ttl),
+        ("grace", args.grace),
+        ("ack-timeout", args.ack_timeout),
+        ("checkpoint-interval", args.checkpoint_interval),
+        ("sticky-request-retry", args.sticky_request_retry),
+    ] {
+        anyhow::ensure!(!duration.is_negative(), "--{flag} must not be negative");
+    }
     info!("orchestrator started: {args:?}");
 
     // Shard, stream, and fleet geometry is wire/control-plane configuration.
@@ -858,14 +872,17 @@ mod tests {
         ]);
 
         let dispatch = dispatch_config(&parsed);
-        assert_eq!(dispatch.gap, Duration::from_secs(30));
+        assert_eq!(dispatch.gap, core::time::Duration::from_secs(30));
         assert_eq!(dispatch.jump_distance_m, 1500.0);
 
         let worker = worker_config(&parsed, 5);
         assert_eq!(worker.partition, 5);
         assert_eq!(worker.parked_limit, 9);
-        assert_eq!(worker.scheduler.idle_ttl, Duration::from_secs(180));
-        assert_eq!(worker.grace, Duration::from_secs(7));
+        assert_eq!(
+            worker.scheduler.idle_ttl,
+            core::time::Duration::from_secs(180)
+        );
+        assert_eq!(worker.grace, core::time::Duration::from_secs(7));
         // The worker's mirror of the dispatch knobs matches the dispatcher's.
         assert_eq!(worker.dispatch, dispatch);
 

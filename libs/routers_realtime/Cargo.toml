@@ -55,7 +55,7 @@ buffa-types = { workspace = true }
 axum = "0.8.4"
 async-nats = "0.51.0"
 redis = { version = "0.29", features = ["tokio-comp", "streams", "connection-manager"] }
-polars = { version = "0.46", default-features = false, features = ["lazy", "csv", "strings", "dtype-full"] }
+csv = "1.4"
 
 # Configuration, checksums, cancellation
 toml = "0.8"
