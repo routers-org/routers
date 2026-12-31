@@ -1,0 +1,17 @@
+[advisories]
+# heapless <0.9.4 and atomic-polyfill only appear in Cargo.lock via geo-types'
+# weak `rstar_0_8..0_13?/serde` features; Cargo locks weak-dep targets even when
+# unused. The build compiles only rstar 0.14 -> heapless 0.9.4 (patched).
+# Remove once geo-types drops the old rstar versions.
+ignore = [
+    "RUSTSEC-2026-0574",
+    "RUSTSEC-2026-0575",
+    "RUSTSEC-2026-0576",
+    "RUSTSEC-2026-0577",
+    "RUSTSEC-2026-0578",
+    "RUSTSEC-2026-0579",
+    "RUSTSEC-2026-0580",
+    "RUSTSEC-2026-0581",
+    "RUSTSEC-2026-0582",
+    "RUSTSEC-2023-0089", # atomic-polyfill, via heapless 0.7
+]

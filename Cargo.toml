@@ -92,7 +92,7 @@ uom = { version = "0.38.0", default-features = false, features = [
 ] }
 
 # GeoRust
-geo = { version = "0.31.0", features = ["use-serde"] }
+geo = { version = "0.34.0", features = ["use-serde"] }
 geo-index = { version = "0.3.1" }
 geojson = { version = "0.24.2" }
 s2 = { version = "0.2" }
