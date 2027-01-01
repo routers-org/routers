@@ -33,9 +33,9 @@ pub(crate) mod generated {
         }
 
         /// The zone at `index`, resolved from the tz database on first use.
-        pub fn zone(index: usize) -> Option<TimeZone> {
+        pub fn zone(index: usize) -> Option<&'static TimeZone> {
             let zone = ZONES.get(index)?;
-            Some(zone.get_or_init(|| STORAGE.names[index].tz()).clone())
+            Some(zone.get_or_init(|| STORAGE.names[index].tz()))
         }
     }
 
@@ -70,9 +70,9 @@ pub(crate) mod generated {
         }
 
         /// The zone at `index`, resolved from the tz database on first use.
-        pub fn zone(index: usize) -> Option<TimeZone> {
+        pub fn zone(index: usize) -> Option<&'static TimeZone> {
             let zone = ZONES.get(index)?;
-            Some(zone.get_or_init(|| STORAGE.names[index].tz()).clone())
+            Some(zone.get_or_init(|| STORAGE.names[index].tz()))
         }
     }
 
@@ -97,15 +97,15 @@ pub(crate) mod generated {
         }
 
         /// The zone at `index`, resolved from the tz database on first use.
-        pub fn zone(index: usize) -> Option<TimeZone> {
+        pub fn zone(index: usize) -> Option<&'static TimeZone> {
             let zone = ZONES.get(index)?;
-            Some(zone.get_or_init(|| STORAGE.names[index].tz()).clone())
+            Some(zone.get_or_init(|| STORAGE.names[index].tz()))
         }
     }
 }
 
 // Trait Definition
-pub use interface::TimezoneResolver;
+pub use interface::{TimezoneResolver, Zones};
 
 // Timezone Type
 pub use routers_tz_types::{TimeZone, Timestamp};

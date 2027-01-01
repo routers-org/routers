@@ -5,7 +5,7 @@ use routers_tz_types::{
     TimeZone, storage::basic::BasicStorageBackend, timezone::internal::TimeZoneGeometry,
 };
 
-use crate::TimezoneResolver;
+use crate::{TimezoneResolver, Zones};
 
 pub struct BasicStorage {
     backend: &'static BasicStorageBackend,
@@ -28,7 +28,7 @@ impl Default for BasicStorage {
 impl TimezoneResolver for BasicStorage {
     type Error = ();
 
-    fn search(&self, rect: &Rect) -> Result<Vec<TimeZone>, Self::Error> {
+    fn search(&self, rect: &Rect) -> Result<Zones, Self::Error> {
         let timezones = self
             .backend
             .geometries
@@ -41,7 +41,7 @@ impl TimezoneResolver for BasicStorage {
                     None
                 }
             })
-            .collect::<Vec<TimeZone>>();
+            .collect::<Zones>();
 
         match timezones[..] {
             [] => Err(()),

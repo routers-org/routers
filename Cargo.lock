@@ -6905,6 +6905,7 @@ dependencies = [
  "routers_tz_types",
  "s2",
  "serde",
+ "smallvec",
 ]
 
 [[package]]

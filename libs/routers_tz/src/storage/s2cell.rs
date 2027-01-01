@@ -3,9 +3,8 @@ use routers_tz_types::storage::s2cell::{CELL_SHIFT, S2StorageBackend};
 use s2::cellid::CellID;
 use s2::latlng::LatLng;
 
-use crate::TimezoneResolver;
+use crate::{TimezoneResolver, Zones};
 use core::fmt::Debug;
-use routers_tz_types::TimeZone;
 
 const MIN_LEVEL: u64 = 0;
 const MAX_LEVEL: u64 = 13;
@@ -33,7 +32,7 @@ impl S2CellStorage {}
 impl TimezoneResolver for S2CellStorage {
     type Error = ();
 
-    fn search(&self, rect: &Rect) -> Result<Vec<TimeZone>, Self::Error> {
+    fn search(&self, rect: &Rect) -> Result<Zones, Self::Error> {
         let center = rect.center();
         let ll = LatLng::from_degrees(center.y, center.x);
         let leaf = CellID::from(&ll);
@@ -46,7 +45,7 @@ impl TimezoneResolver for S2CellStorage {
             .unwrap_or_default()
             .iter()
             .filter_map(|&zone| crate::generated::s2cell::zone(zone as usize))
-            .collect::<Vec<_>>();
+            .collect::<Zones>();
 
         match timezones[..] {
             [] => Err(()),
