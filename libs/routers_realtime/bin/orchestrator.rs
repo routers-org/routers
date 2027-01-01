@@ -13,7 +13,7 @@ use alloc::sync::Arc;
 use core::net::SocketAddr;
 use core::num::NonZeroUsize;
 use core::ops::RangeInclusive;
-use core::time::Duration;
+use jiff::SignedDuration;
 use std::collections::HashMap;
 
 use anyhow::{Context as _, Result};
@@ -139,24 +139,24 @@ struct Args {
     shard_queue_capacity: usize,
 
     /// How long the raw journal retains an event — the bound on how far recovery can rewind.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "15m")]
-    raw_retention: Duration,
+    #[arg(long, env, default_value = "15m")]
+    raw_retention: SignedDuration,
 
     /// Unacknowledged raw events each partition's consumer may hold; the stream buffers, nothing is dropped.
     #[arg(long, env, default_value_t = 8)]
     raw_max_ack_pending: i64,
 
     /// How long the broker waits for a raw ack before redelivering.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "60s")]
-    raw_ack_wait: Duration,
+    #[arg(long, env, default_value = "60s")]
+    raw_ack_wait: SignedDuration,
 
     /// How long committed matched output is retained for materialisers and observers to catch up.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "15m")]
-    output_retention: Duration,
+    #[arg(long, env, default_value = "15m")]
+    output_retention: SignedDuration,
 
     /// How long a committed checkpoint survives without a fresh commit.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "10m")]
-    checkpoint_ttl: Duration,
+    #[arg(long, env, default_value = "10m")]
+    checkpoint_ttl: SignedDuration,
 
     /// Most solve jobs that may be outstanding across the whole process.
     #[arg(long, env, default_value_t = 4096)]
@@ -175,8 +175,8 @@ struct Args {
     admit_region_bytes: u64,
 
     /// The largest time gap between committed observations that still continues one journey; a larger gap resets the segment.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "120s")]
-    gap: Duration,
+    #[arg(long, env, default_value = "120s")]
+    gap: SignedDuration,
 
     /// The largest straight-line jump (metres) not treated as a teleport.
     #[arg(long, env, default_value_t = 2_000.0)]
@@ -187,16 +187,16 @@ struct Args {
     parked_limit: usize,
 
     /// How long a vehicle may sit idle before its checkpoint is evicted from the worker's local map.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "10m")]
-    idle_ttl: Duration,
+    #[arg(long, env, default_value = "10m")]
+    idle_ttl: SignedDuration,
 
     /// How long shutdown waits for in-flight commits to quiesce before the worker returns.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "20s")]
-    grace: Duration,
+    #[arg(long, env, default_value = "20s")]
+    grace: SignedDuration,
 
     /// How long a publish waits for the broker's ack before being retried byte-identically.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "5s")]
-    ack_timeout: Duration,
+    #[arg(long, env, default_value = "5s")]
+    ack_timeout: SignedDuration,
 
     /// Address for Kubernetes liveness and readiness probes.
     #[arg(long, env, default_value = DEFAULT_HEALTH_ADDR)]
@@ -218,8 +218,8 @@ struct Args {
     /// With `--commit-mode deferred`: the oldest an unpersisted commit may get
     /// before its vehicle's checkpoint is due. Bounds replay after a crash;
     /// raw retention must comfortably exceed it.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "2s")]
-    checkpoint_interval: Duration,
+    #[arg(long, env, default_value = "2s")]
+    checkpoint_interval: SignedDuration,
 
     /// With `--commit-mode deferred`: checkpoint persists in flight per partition.
     #[arg(long, env, default_value_t = 32)]
@@ -227,8 +227,8 @@ struct Args {
 
     /// How long a trip-less request to a vehicle's sticky matcher may go
     /// unanswered before the full request is resent to the matcher queue group.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "500ms")]
-    sticky_request_retry: Duration,
+    #[arg(long, env, default_value = "500ms")]
+    sticky_request_retry: SignedDuration,
 }
 
 /// The command-line spelling of [`CommitMode`].
@@ -331,17 +331,17 @@ fn runtime_layout(args: &Args) -> Result<RuntimeLayout> {
 fn worker_config(args: &Args, partition: u16) -> WorkerConfig {
     WorkerConfig {
         scheduler: SchedulerConfig {
-            idle_ttl: args.idle_ttl,
+            idle_ttl: args.idle_ttl.unsigned_abs(),
             ..SchedulerConfig::default()
         },
         parked_limit: args.parked_limit,
         dispatch: dispatch_config(args),
         commit: commit_config(args),
-        grace: args.grace,
-        sticky_retry: args.sticky_request_retry,
+        grace: args.grace.unsigned_abs(),
+        sticky_retry: args.sticky_request_retry.unsigned_abs(),
         checkpoint: CheckpointPolicy {
             every: args.checkpoint_every.max(1),
-            interval: args.checkpoint_interval,
+            interval: args.checkpoint_interval.unsigned_abs(),
             in_flight: args.checkpoint_in_flight.max(1),
         },
         ..WorkerConfig::new(partition)
@@ -351,7 +351,7 @@ fn worker_config(args: &Args, partition: u16) -> WorkerConfig {
 /// The dispatcher's continuity/publish knobs from the CLI args.
 fn dispatch_config(args: &Args) -> DispatchConfig {
     DispatchConfig {
-        gap: args.gap,
+        gap: args.gap.unsigned_abs(),
         jump_distance_m: args.jump_distance,
         ..DispatchConfig::default()
     }
@@ -375,6 +375,20 @@ async fn main() -> Result<()> {
     let metrics = Metrics::new();
 
     let args = Args::parse();
+    for (flag, duration) in [
+        ("raw-retention", args.raw_retention),
+        ("raw-ack-wait", args.raw_ack_wait),
+        ("output-retention", args.output_retention),
+        ("checkpoint-ttl", args.checkpoint_ttl),
+        ("gap", args.gap),
+        ("idle-ttl", args.idle_ttl),
+        ("grace", args.grace),
+        ("ack-timeout", args.ack_timeout),
+        ("checkpoint-interval", args.checkpoint_interval),
+        ("sticky-request-retry", args.sticky_request_retry),
+    ] {
+        anyhow::ensure!(!duration.is_negative(), "--{flag} must not be negative");
+    }
     info!("orchestrator started: {args:?}");
 
     // Shard, stream, and fleet geometry is wire/control-plane configuration.
@@ -422,9 +436,9 @@ async fn main() -> Result<()> {
     // Reconcile every plane before any worker reads.
     let raw_cfg = RawConfig {
         streams: args.streams,
-        max_age: args.raw_retention,
+        max_age: args.raw_retention.unsigned_abs(),
         max_ack_pending: args.raw_max_ack_pending,
-        ack_wait: args.raw_ack_wait,
+        ack_wait: args.raw_ack_wait.unsigned_abs(),
     };
     let stream_count = usize::try_from(args.streams).context("raw stream count overflow")?;
     let mut raw_streams = Vec::with_capacity(stream_count);
@@ -433,12 +447,12 @@ async fn main() -> Result<()> {
     }
 
     let output_cfg = OutputConfig {
-        max_age: args.output_retention,
+        max_age: args.output_retention.unsigned_abs(),
     };
     ensure_output_stream(&context, &output_cfg).await?;
 
     let store = ValkeyCheckpointStore::connect(ValkeyConfig {
-        checkpoint_ttl: args.checkpoint_ttl,
+        checkpoint_ttl: args.checkpoint_ttl.unsigned_abs(),
         ..ValkeyConfig::new(args.valkey.clone())
     })
     .await
@@ -463,9 +477,11 @@ async fn main() -> Result<()> {
         .flush()
         .await
         .context("could not activate solve reply subscription")?;
-    let output_publisher =
-        JetStreamPublisher::<CommittedOutput<E>>::new(context.clone(), args.ack_timeout)
-            .with_metrics(metrics.clone());
+    let output_publisher = JetStreamPublisher::<CommittedOutput<E>>::new(
+        context.clone(),
+        args.ack_timeout.unsigned_abs(),
+    )
+    .with_metrics(metrics.clone());
 
     info!(
         partitions = ?layout.partitions,
@@ -856,14 +872,17 @@ mod tests {
         ]);
 
         let dispatch = dispatch_config(&parsed);
-        assert_eq!(dispatch.gap, Duration::from_secs(30));
+        assert_eq!(dispatch.gap, core::time::Duration::from_secs(30));
         assert_eq!(dispatch.jump_distance_m, 1500.0);
 
         let worker = worker_config(&parsed, 5);
         assert_eq!(worker.partition, 5);
         assert_eq!(worker.parked_limit, 9);
-        assert_eq!(worker.scheduler.idle_ttl, Duration::from_secs(180));
-        assert_eq!(worker.grace, Duration::from_secs(7));
+        assert_eq!(
+            worker.scheduler.idle_ttl,
+            core::time::Duration::from_secs(180)
+        );
+        assert_eq!(worker.grace, core::time::Duration::from_secs(7));
         // The worker's mirror of the dispatch knobs matches the dispatcher's.
         assert_eq!(worker.dispatch, dispatch);
 

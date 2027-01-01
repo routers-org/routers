@@ -425,7 +425,7 @@ mod tests {
         let last = *trace_origins().last().unwrap();
         Payload {
             vehicle_id: VehicleId(1),
-            timestamp: chrono::DateTime::from_timestamp_micros(last.timestamp + 5_000_000).unwrap(),
+            timestamp: jiff::Timestamp::from_microsecond(last.timestamp + 5_000_000).unwrap(),
             point: geo::point!(x: -118.180, y: 34.1403),
         }
     }

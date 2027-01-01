@@ -1,13 +1,17 @@
 use core::fmt::Debug;
 use geo::{BoundingRect, Polygon, Rect};
 use routers_tz_types::TimeZone;
+use smallvec::SmallVec;
+
+/// The zones at a location, held inline for the usual one or two.
+pub type Zones = SmallVec<[&'static TimeZone; 2]>;
 
 pub trait TimezoneResolver {
     type Error: Debug + From<()>;
 
-    fn search(&self, rect: &Rect) -> Result<Vec<TimeZone>, Self::Error>;
+    fn search(&self, rect: &Rect) -> Result<Zones, Self::Error>;
 
-    fn search_polygon(&self, polygon: &Polygon) -> Result<Vec<TimeZone>, Self::Error> {
+    fn search_polygon(&self, polygon: &Polygon) -> Result<Zones, Self::Error> {
         polygon
             .bounding_rect()
             .ok_or(Self::Error::from(()))

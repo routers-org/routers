@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use geo::Point;
+use jiff::Timestamp;
 use routers_network::{DirectionAwareEdgeId, Edge, Entry, Network};
 use routers_shard::{Geohash, GeohashStrategy, ShardingStrategy};
 use routers_transition::candidate::CollapsedPath;
@@ -137,8 +137,8 @@ pub struct Payload {
 
     /// When the observation was made. Serialized as microseconds since the
     /// Unix epoch on the wire.
-    #[serde(with = "chrono::serde::ts_microseconds")]
-    pub timestamp: DateTime<Utc>,
+    #[serde(with = "jiff::fmt::serde::timestamp::microsecond::required")]
+    pub timestamp: Timestamp,
 
     pub point: Point,
 }
@@ -158,12 +158,14 @@ impl Wire for Payload {
 
 impl From<&Payload> for proto::Payload {
     fn from(payload: &Payload) -> Self {
+        // protobuf Timestamp wants floor seconds and non-negative nanos.
+        let nanos = payload.timestamp.as_nanosecond();
         proto::Payload {
             vehicle_id: payload.vehicle_id.0,
             timestamp: buffa::MessageField::some(
                 buffa_types::google::protobuf::Timestamp::from_unix(
-                    payload.timestamp.timestamp(),
-                    payload.timestamp.timestamp_subsec_nanos() as i32,
+                    nanos.div_euclid(1_000_000_000) as i64,
+                    nanos.rem_euclid(1_000_000_000) as i32,
                 ),
             ),
             point: buffa::MessageField::some(schema::proto::routers::model::v1::Coordinate {
@@ -183,8 +185,7 @@ impl From<proto::Payload> for Payload {
 
         Payload {
             vehicle_id: VehicleId(payload.vehicle_id),
-            timestamp: DateTime::from_timestamp(timestamp.seconds, timestamp.nanos as u32)
-                .unwrap_or_default(),
+            timestamp: Timestamp::new(timestamp.seconds, timestamp.nanos).unwrap_or_default(),
             point: Point::new(point.longitude, point.latitude),
         }
     }
@@ -213,7 +214,7 @@ mod tests {
         let payload = Payload {
             // Above u32::MAX, so a truncation anywhere in the round trip fails.
             vehicle_id: VehicleId(0xdead_beef_cafe_f00d),
-            timestamp: DateTime::from_timestamp_micros(1_775_000_000_123_456).unwrap(),
+            timestamp: jiff::Timestamp::from_microsecond(1_775_000_000_123_456).unwrap(),
             point: Point::new(150.871294, -33.938879),
         };
 

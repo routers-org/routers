@@ -17,6 +17,7 @@ repository = "https://github.com/routers-org/routers"
 
 [dependencies]
 routers_tz_types = { workspace = true }
+smallvec = "1.16"
 
 ctor = { workspace = true }
 lazy_static = { workspace = true }

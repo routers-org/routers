@@ -441,7 +441,6 @@ mod tests {
     use core::time::Duration;
     use std::sync::Mutex;
 
-    use chrono::{TimeZone, Utc};
     use geo::Point;
     use routers_network::mock::MockEntryId;
 
@@ -516,7 +515,7 @@ mod tests {
         fn payload(&self, vehicle: u64, lon: f64, lat: f64) -> Payload {
             Payload {
                 vehicle_id: VehicleId(vehicle),
-                timestamp: Utc.timestamp_micros(1_775_000_000_000_000).unwrap(),
+                timestamp: jiff::Timestamp::from_microsecond(1_775_000_000_000_000).unwrap(),
                 point: Point::new(lon, lat),
             }
         }

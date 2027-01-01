@@ -107,7 +107,7 @@ pub fn msg_id(payload: &Payload) -> String {
     format!(
         "{}:{}",
         payload.vehicle_id,
-        payload.timestamp.timestamp_micros()
+        payload.timestamp.as_microsecond()
     )
 }
 
@@ -320,17 +320,17 @@ fn prefixed_raw_subject(run: Option<&str>, partition: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeDelta, TimeZone, Utc};
     use geo::Point;
+    use jiff::{SignedDuration, Timestamp};
 
     use super::*;
     use crate::event::VehicleId;
 
-    fn now() -> DateTime<Utc> {
-        Utc.timestamp_micros(1_775_000_000_000_000).unwrap()
+    fn now() -> Timestamp {
+        jiff::Timestamp::from_microsecond(1_775_000_000_000_000).unwrap()
     }
 
-    fn payload(vehicle: u64, lon: f64, lat: f64, ts: DateTime<Utc>) -> Payload {
+    fn payload(vehicle: u64, lon: f64, lat: f64, ts: Timestamp) -> Payload {
         Payload {
             vehicle_id: VehicleId(vehicle),
             timestamp: ts,
@@ -399,8 +399,24 @@ mod tests {
 
     #[test]
     fn validation_accepts_arbitrary_wall_clock_age_and_skew() {
-        assert!(validate(&payload(42, 151.0, -33.0, now() - TimeDelta::days(10_000),)).is_ok());
-        assert!(validate(&payload(42, 151.0, -33.0, now() + TimeDelta::days(10_000),)).is_ok());
+        assert!(
+            validate(&payload(
+                42,
+                151.0,
+                -33.0,
+                now() - SignedDuration::from_hours(24 * 10_000),
+            ))
+            .is_ok()
+        );
+        assert!(
+            validate(&payload(
+                42,
+                151.0,
+                -33.0,
+                now() + SignedDuration::from_hours(24 * 10_000),
+            ))
+            .is_ok()
+        );
     }
 
     #[test]
@@ -415,7 +431,7 @@ mod tests {
             42,
             151.0,
             -33.0,
-            Utc.timestamp_micros(1_775_000_000_123_456).unwrap(),
+            jiff::Timestamp::from_microsecond(1_775_000_000_123_456).unwrap(),
         );
         assert_eq!(msg_id(&event), "42:1775000000123456");
     }
@@ -424,7 +440,7 @@ mod tests {
     fn msg_id_distinguishes_observations_but_not_retries() {
         let event = valid();
         assert_eq!(msg_id(&event), msg_id(&valid()));
-        let later = payload(42, 151.2093, -33.8688, now() + TimeDelta::seconds(1));
+        let later = payload(42, 151.2093, -33.8688, now() + SignedDuration::from_secs(1));
         assert_ne!(msg_id(&event), msg_id(&later));
     }
 

@@ -142,7 +142,7 @@ pub fn timestamp_regression<E: Entry>(
         return None;
     }
     let committed = checkpoint.trip.origins().last()?.timestamp;
-    let incoming = head.timestamp.timestamp_micros();
+    let incoming = head.timestamp.as_microsecond();
     (incoming <= committed).then_some(TimestampRegression {
         committed,
         incoming,
@@ -151,7 +151,7 @@ pub fn timestamp_regression<E: Entry>(
 
 /// The [`Origin`] a payload represents: position and supplier timestamp in unix microseconds.
 fn origin_of(payload: &Payload) -> Origin {
-    Origin::new(payload.point, payload.timestamp.timestamp_micros())
+    Origin::new(payload.point, payload.timestamp.as_microsecond())
 }
 
 /// Whether the step from the last committed origin to `head` breaks continuity, and why.
@@ -541,7 +541,6 @@ impl<P> Dispatcher<P> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, Utc};
     use geo::{Point, point};
     use routers_network::mock::{MockEntryId, MockNetwork, MockNetworkBuilder};
     use routers_transition::Matcher;
@@ -611,7 +610,7 @@ mod tests {
     fn payload(vehicle: u64, pt: Point, ts_us: i64) -> Payload {
         Payload {
             vehicle_id: VehicleId(vehicle),
-            timestamp: DateTime::<Utc>::from_timestamp_micros(ts_us).unwrap(),
+            timestamp: jiff::Timestamp::from_microsecond(ts_us).unwrap(),
             point: pt,
         }
     }

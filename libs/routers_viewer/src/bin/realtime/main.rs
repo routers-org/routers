@@ -11,7 +11,7 @@ mod app;
 mod plugin;
 mod store;
 
-use core::time::Duration;
+use jiff::SignedDuration;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -42,8 +42,8 @@ struct Args {
     trace_capacity: usize,
 
     /// Vehicles with no events for this many seconds are evicted.
-    #[arg(long, env, value_parser = humantime::parse_duration, default_value = "120s")]
-    idle_ttl: Duration,
+    #[arg(long, env, default_value = "120s")]
+    idle_ttl: SignedDuration,
 }
 
 #[tokio::main]
@@ -52,6 +52,10 @@ async fn main() -> Result<()> {
     env_logger::init();
 
     let args = Args::parse();
+    anyhow::ensure!(
+        !args.idle_ttl.is_negative(),
+        "--idle-ttl must not be negative"
+    );
     info!("realtime viewer started: {:?}", args);
 
     let client = async_nats::ConnectOptions::new()
@@ -84,7 +88,7 @@ async fn main() -> Result<()> {
                 ctx,
                 source,
                 args.trace_capacity,
-                args.idle_ttl,
+                args.idle_ttl.unsigned_abs(),
             )))
         }),
     )

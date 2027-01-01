@@ -21,9 +21,7 @@ use futures::{StreamExt, future::BoxFuture, stream::FuturesUnordered};
 use geo::Point;
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressState, ProgressStyle};
 use indicatif_log_bridge::LogWrapper;
-use itertools::izip;
 use log::{debug, info, warn};
-use polars::prelude::*;
 use routers_realtime::{
     bus,
     event::{Payload, VehicleId},
@@ -32,7 +30,7 @@ use routers_realtime::{
     secret::SecretUrl,
     topology,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tokio::task::{JoinError, JoinSet};
 use tokio::time::Instant;
@@ -119,30 +117,61 @@ struct Args {
     summary_json: Option<PathBuf>,
 }
 
-// 2026-04-01 03:40:02 UTC, or 2026-04-01 03:40:02.123456 UTC
-const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S %Z";
-const TIME_FORMAT_FRACTIONAL: &str = "%Y-%m-%d %H:%M:%S%.f %Z";
+// 2026-04-01 03:40:02 UTC, or 2026-04-01 03:40:02.123456 UTC. The zone label
+// is ignored and the time read as UTC.
+const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S%.f";
 
-// Column names
-const VEHICLE_ID_COL: &str = "VehicleID";
+/// One CSV record; other columns are ignored.
+#[derive(Deserialize)]
+struct Record {
+    #[serde(rename = "VehicleID")]
+    vehicle: String,
+    #[serde(rename = "EventTime", deserialize_with = "event_time")]
+    micros: i64,
+    #[serde(rename = "Latitude")]
+    lat: f64,
+    #[serde(rename = "Longitude")]
+    lon: f64,
+}
 
-const PROVIDER_COL: &str = "Provider";
-const EVENT_TIME_COL: &str = "EventTime";
+/// One input observation, its vehicle already hashed to the wire id.
+struct Row {
+    vehicle: VehicleId,
+    micros: i64,
+    point: Point,
+}
 
-const LATITUDE_COL: &str = "Latitude";
-const LONGITUDE_COL: &str = "Longitude";
+fn parse_event_time(value: &str) -> Result<i64, jiff::Error> {
+    let civil = value.rsplit_once(' ').map_or(value, |(time, _zone)| time);
+    Ok(jiff::civil::DateTime::strptime(TIME_FORMAT, civil)?
+        .to_zoned(jiff::tz::TimeZone::UTC)?
+        .timestamp()
+        .as_microsecond())
+}
 
-fn parse_datetime(fmt: &str) -> Expr {
-    col(EVENT_TIME_COL).str().to_datetime(
-        Some(TimeUnit::Microseconds),
-        None,
-        StrptimeOptions {
-            format: Some(fmt.into()),
-            strict: false,
-            ..Default::default()
-        },
-        lit("raise"),
-    )
+fn event_time<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+    let value = String::deserialize(deserializer)?;
+    parse_event_time(&value).map_err(serde::de::Error::custom)
+}
+
+/// Reads the CSV into rows sorted by event time. Rows without a vehicle are skipped.
+fn load_rows(path: &std::path::Path) -> anyhow::Result<Vec<Row>> {
+    let mut rows = Vec::new();
+    for record in csv::Reader::from_path(path)?.deserialize::<Record>() {
+        let record = record?;
+        if record.vehicle.is_empty() {
+            continue;
+        }
+        rows.push(Row {
+            // The id contract (schema: realtime/v1/event.proto): the FNV-1a
+            // 64-bit hash of the upstream string, as an integer.
+            vehicle: VehicleId(partition::fnv1a(record.vehicle.as_bytes())),
+            micros: record.micros,
+            point: Point::new(record.lon, record.lat),
+        });
+    }
+    rows.sort_by_key(|row| row.micros);
+    Ok(rows)
 }
 
 #[tokio::main]
@@ -180,29 +209,15 @@ async fn main() -> anyhow::Result<()> {
     ingress.ensure_streams(args.streams, &raw_cfg).await?;
 
     let load_started = Instant::now();
-    let df = LazyCsvReader::new(args.file.clone())
-        .with_has_header(true)
-        .finish()?
-        .sort([EVENT_TIME_COL], SortMultipleOptions::default())
-        .select([
-            col(VEHICLE_ID_COL),
-            col(PROVIDER_COL),
-            parse_datetime(TIME_FORMAT).fill_null(parse_datetime(TIME_FORMAT_FRACTIONAL)),
-            col(LATITUDE_COL),
-            col(LONGITUDE_COL),
-        ])
-        .collect()
-        .map_err(|e| anyhow::anyhow!("dataframe parse: {e}"))?;
+    let df = load_rows(&args.file).context("could not load the input CSV")?;
     let input_load_seconds = load_started.elapsed().as_secs_f64();
 
-    let n = df.height();
-    if n == 0 {
+    let n = df.len();
+    let (Some(first), Some(last)) = (df.first(), df.last()) else {
         debug!("no events found.");
         return Ok(());
-    }
-
-    let times = df.column(EVENT_TIME_COL)?.datetime()?;
-    let (min, max) = (times.min().unwrap() as u64, times.max().unwrap() as u64);
+    };
+    let (min, max) = (first.micros as u64, last.micros as u64);
     let timespan_s = Duration::from_micros(max - min).as_secs_f64();
 
     debug!("loaded {n:>7} events spanning {timespan_s:.1} s");
@@ -302,7 +317,7 @@ async fn main() -> anyhow::Result<()> {
         pg.reset();
 
         debug!("loop {iteration}/{0}", args.loops);
-        let rows = rows_of(&df).context("could not deserialize rows from dataframe")?;
+        let rows = rows_of(&df);
 
         let selected = rows.skip(args.skip_events).take(selected_rows);
         let copies = args.vehicle_copies;
@@ -511,7 +526,7 @@ impl Iterator for SpreadSchedule {
         let micros = i64::try_from(self.first + at).unwrap_or(i64::MAX);
         let payload = Payload {
             vehicle_id: copied_vehicle(source.vehicle_id, identity),
-            timestamp: chrono::DateTime::from_timestamp_micros(micros).unwrap_or_default(),
+            timestamp: jiff::Timestamp::from_microsecond(micros).unwrap_or_default(),
             point: source.point,
         };
         Some((Duration::from_micros(at), payload))
@@ -538,17 +553,11 @@ fn copied_vehicle(original: VehicleId, copy: usize) -> VehicleId {
     VehicleId(partition::fnv1a(&input))
 }
 
-fn validate_vehicle_copies(df: &DataFrame, copies: usize) -> anyhow::Result<()> {
+fn validate_vehicle_copies(df: &[Row], copies: usize) -> anyhow::Result<()> {
     if copies == 1 {
         return Ok(());
     }
-    let originals: HashSet<VehicleId> = df
-        .column(VEHICLE_ID_COL)?
-        .str()?
-        .into_iter()
-        .flatten()
-        .map(|value| VehicleId(partition::fnv1a(value.as_bytes())))
-        .collect();
+    let originals: HashSet<VehicleId> = df.iter().map(|row| row.vehicle).collect();
     let mut mapped = HashSet::with_capacity(originals.len().saturating_mul(copies));
     for copy in 0..copies {
         for &original in &originals {
@@ -909,39 +918,41 @@ fn report_totals(summary: &ReplaySummary) {
     }
 }
 
-fn rows_of(df: &DataFrame) -> PolarsResult<impl Iterator<Item = (u64, Payload)> + '_> {
-    let vehicle = df.column(VEHICLE_ID_COL)?.str()?;
-    let provider = df.column(PROVIDER_COL)?.str()?;
-    let etime = df.column(EVENT_TIME_COL)?.datetime()?;
-    let lat = df.column(LATITUDE_COL)?.f64()?;
-    let lon = df.column(LONGITUDE_COL)?.f64()?;
-
-    Ok(izip!(
-        vehicle.into_iter(),
-        provider.into_iter(),
-        etime.into_iter(),
-        lat.into_iter(),
-        lon.into_iter()
-    )
-    .filter_map(|(vehicle, _, etime, lat, lon)| {
-        // The id contract (schema: realtime/v1/event.proto): the FNV-1a
-        // 64-bit hash of the upstream string, as an integer.
-        let vehicle_id = partition::fnv1a(vehicle?.as_bytes());
-
+fn rows_of(df: &[Row]) -> impl Iterator<Item = (u64, Payload)> + '_ {
+    df.iter().map(|row| {
         let payload = Payload {
-            vehicle_id: VehicleId(vehicle_id),
-            // The column is parsed as microseconds since the Unix epoch.
-            timestamp: chrono::DateTime::from_timestamp_micros(etime.unwrap_or_default())
-                .unwrap_or_default(),
-            point: Point::new(lon.unwrap(), lat.unwrap()),
+            vehicle_id: row.vehicle,
+            timestamp: jiff::Timestamp::from_microsecond(row.micros).unwrap_or_default(),
+            point: row.point,
         };
-
-        Some((etime.unwrap() as u64, payload))
-    }))
+        (row.micros as u64, payload)
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn loads_csv_sorted_with_whole_and_fractional_times() {
+        let path = std::env::temp_dir().join(format!("replay-load-{}.csv", std::process::id()));
+        std::fs::write(
+            &path,
+            "VehicleID,Provider,EventTime,Latitude,Longitude\n\
+             b,p,2026-04-01 03:40:02.5 UTC,-33.0,151.0\n\
+             ,p,2026-04-01 03:40:00 UTC,-33.0,151.0\n\
+             a,p,2026-04-01 03:40:02 UTC,-34.0,150.0\n",
+        )
+        .unwrap();
+        let rows = load_rows(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+
+        assert_eq!(rows.len(), 2, "the row without a vehicle is skipped");
+        assert_eq!(rows[0].micros, 1_775_014_802_000_000);
+        assert_eq!(rows[1].micros, 1_775_014_802_500_000);
+        assert_eq!(rows[0].vehicle, VehicleId(partition::fnv1a(b"a")));
+        assert_eq!(rows[0].point, Point::new(150.0, -34.0));
+        assert!(parse_event_time("not a time").is_err());
+    }
+
     use std::collections::HashSet;
     use std::sync::{Arc, Mutex};
 
@@ -960,7 +971,7 @@ mod tests {
             let gate = Arc::clone(&gate);
             async move {
                 let vehicle = payload.vehicle_id.0;
-                let sequence = payload.timestamp.timestamp_micros();
+                let sequence = payload.timestamp.as_microsecond();
                 started_tx
                     .send((vehicle, sequence))
                     .expect("test receiver open");
@@ -977,7 +988,7 @@ mod tests {
         let lane = tokio::spawn(run_lane(rx, 2, 4, publish));
         let payload = |vehicle, micros| Payload {
             vehicle_id: VehicleId(vehicle),
-            timestamp: chrono::DateTime::from_timestamp_micros(micros).expect("valid timestamp"),
+            timestamp: jiff::Timestamp::from_microsecond(micros).expect("valid timestamp"),
             point: Point::new(151.0, -33.0),
         };
         tx.send(payload(1, 1)).await.expect("lane open");
@@ -1065,7 +1076,7 @@ mod tests {
             time,
             Payload {
                 vehicle_id: VehicleId(vehicle),
-                timestamp: chrono::DateTime::from_timestamp_micros(time as i64).unwrap(),
+                timestamp: jiff::Timestamp::from_microsecond(time as i64).unwrap(),
                 point: Point::new(151.0, -33.0),
             },
         )
@@ -1107,7 +1118,7 @@ mod tests {
             by_vehicle
                 .entry(payload.vehicle_id)
                 .or_default()
-                .push((at, payload.timestamp.timestamp_micros()));
+                .push((at, payload.timestamp.as_microsecond()));
         }
         // Copy 0 stays whole; copies 1 and 2 each split at the wrap.
         assert_eq!(by_vehicle.len(), 5);
