@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.8.4] - 2027-01-01
+
+### 🐛 Bug Fixes
+
+- Re-license to Polyform Noncommercial 1.0.0
+- *(deps)* Move from chrono/humantime/polars to jiff and csv
+- *(deps)* Keep polars in replay; parse CLI durations as jiff SignedDuration
+- *(deps)* Read replay CSV with csv + serde, reject negative CLI durations
+
+
+
 ## [0.8.3] - 2026-11-16
 
 ### 🚀 Features
