@@ -30,7 +30,7 @@ impl<R> TimezoneAdapter<R> {
     }
 }
 
-fn timezone_message(tz: TimeZone, instant: Instant) -> TimezoneMessage {
+fn timezone_message(tz: &TimeZone, instant: Instant) -> TimezoneMessage {
     let observed = tz.at(instant);
     let offset = observed.offset().seconds();
 
@@ -296,7 +296,7 @@ mod tests {
 
     fn offset(name: &str, instant: &str) -> (i32, i32, i32, bool) {
         let tz = TimeZone::get(name).expect("zone is in the bundled database");
-        let message = timezone_message(tz, instant.parse().expect("valid timestamp"));
+        let message = timezone_message(&tz, instant.parse().expect("valid timestamp"));
         let offset = message.utc_offset.as_option().expect("offset is set");
         (offset.hours, offset.minutes, offset.seconds, message.is_dst)
     }

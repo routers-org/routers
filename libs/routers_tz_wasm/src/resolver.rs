@@ -1,23 +1,21 @@
 //! The lookup core, free of component types so it builds and tests on the
 //! host. The bindings in `bindings.rs` map the WIT interface onto this.
 
-use alloc::vec::Vec;
-
 use geo::{BoundingRect, Point, Polygon, Rect};
-use routers_tz::{S2CellStorage, TimeZone, TimezoneResolver};
+use routers_tz::{S2CellStorage, TimezoneResolver, Zones};
 
 /// The timezones at a point; empty where no zone is mapped.
-pub fn at_point(point: Point) -> Vec<TimeZone> {
+pub fn at_point(point: Point) -> Zones {
     in_rect(&point.bounding_rect())
 }
 
 /// The timezones at the centre of a rectangle.
-pub fn in_rect(rect: &Rect) -> Vec<TimeZone> {
+pub fn in_rect(rect: &Rect) -> Zones {
     S2CellStorage::default().search(rect).unwrap_or_default()
 }
 
 /// The timezones at the centre of a polygon's bounds; empty for an empty ring.
-pub fn in_polygon(polygon: &Polygon) -> Vec<TimeZone> {
+pub fn in_polygon(polygon: &Polygon) -> Zones {
     S2CellStorage::default()
         .search_polygon(polygon)
         .unwrap_or_default()
@@ -28,7 +26,7 @@ mod tests {
     use super::*;
     use geo::{LineString, coord, point};
 
-    fn names(zones: Vec<TimeZone>) -> Vec<String> {
+    fn names(zones: Zones) -> Vec<String> {
         zones.iter().map(|tz| tz.name().to_string()).collect()
     }
 

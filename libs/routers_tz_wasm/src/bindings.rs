@@ -6,7 +6,7 @@ use alloc::string::ToString;
 use alloc::vec::Vec;
 
 use geo::{Coord, LineString, Point, Polygon, Rect};
-use routers_tz::{TimeZone, Timestamp};
+use routers_tz::{TimeZone, Timestamp, Zones};
 
 use crate::resolver;
 
@@ -110,7 +110,7 @@ fn polygon_of(p: &wit::Polygon) -> Polygon {
     Polygon::new(LineString::from(ring), Vec::new())
 }
 
-fn timezone_of(tz: TimeZone, instant: Timestamp) -> wit::Timezone {
+fn timezone_of(tz: &TimeZone, instant: Timestamp) -> wit::Timezone {
     let observed = tz.at(instant);
     let offset = observed.offset().seconds();
 
@@ -125,14 +125,14 @@ fn timezone_of(tz: TimeZone, instant: Timestamp) -> wit::Timezone {
     }
 }
 
-fn all(zones: Vec<TimeZone>, instant: Timestamp) -> Vec<wit::Timezone> {
+fn all(zones: Zones, instant: Timestamp) -> Vec<wit::Timezone> {
     zones
         .into_iter()
         .map(|tz| timezone_of(tz, instant))
         .collect()
 }
 
-fn first(zones: Vec<TimeZone>, instant: Timestamp) -> Option<wit::Timezone> {
+fn first(zones: Zones, instant: Timestamp) -> Option<wit::Timezone> {
     zones.into_iter().next().map(|tz| timezone_of(tz, instant))
 }
 
