@@ -108,8 +108,8 @@ struct Args {
 
     /// How long to wait for in-flight solves to finish on shutdown before
     /// abandoning them to redelivery.
-    #[arg(long, default_value = "20s", value_parser = humantime::parse_duration)]
-    grace: Duration,
+    #[arg(long, default_value = "20s")]
+    grace: jiff::SignedDuration,
 
     /// The largest wire buffer a job may decode to; enforced before decode so a
     /// hostile length prefix cannot force an unbounded allocation.
@@ -158,6 +158,7 @@ async fn main() -> anyhow::Result<()> {
     let metrics = Metrics::new();
 
     let args = Args::parse();
+    anyhow::ensure!(!args.grace.is_negative(), "--grace must not be negative");
     info!(?args, "matcher starting");
 
     let shutdown = Shutdown::from_signals();
@@ -258,7 +259,7 @@ async fn main() -> anyhow::Result<()> {
         validate: ValidateConfig {
             max_decoded_bytes: args.max_decoded_bytes,
         },
-        grace: args.grace,
+        grace: args.grace.unsigned_abs(),
     };
 
     readiness.set(ReadyState::Ready);
@@ -329,7 +330,7 @@ mod tests {
 
         assert_eq!(args.max_in_flight, default_max_in_flight());
         assert_eq!(args.solve_slots, default_solve_slots());
-        assert_eq!(args.grace, Duration::from_secs(20));
+        assert_eq!(args.grace, jiff::SignedDuration::from_secs(20));
         assert_eq!(
             args.max_decoded_bytes,
             ValidateConfig::DEFAULT_MAX_DECODED_BYTES
@@ -381,7 +382,7 @@ mod tests {
         assert_eq!(args.max_in_flight, NonZeroUsize::new(48).unwrap());
         assert_eq!(args.solve_slots, NonZeroUsize::new(8).unwrap());
         assert_eq!(args.health_addr, "127.0.0.1:9191".parse().unwrap());
-        assert_eq!(args.grace, Duration::from_secs(45));
+        assert_eq!(args.grace, jiff::SignedDuration::from_secs(45));
         assert_eq!(args.max_decoded_bytes, 1 << 20);
         assert_eq!(args.search_distance, Some(35.5));
     }

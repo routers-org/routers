@@ -643,7 +643,6 @@ mod tests {
     use alloc::sync::Arc;
     use std::sync::Mutex;
 
-    use chrono::{DateTime, Utc};
     use geo::Point;
     use routers_network::mock::MockEntryId;
     use routers_transition::matcher::Trip;
@@ -715,7 +714,7 @@ mod tests {
                 },
                 payload: Payload {
                     vehicle_id: VehicleId(vehicle),
-                    timestamp: DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
+                    timestamp: jiff::Timestamp::UNIX_EPOCH,
                     point: Point::new(0.0, 0.0),
                 },
                 published_at: PublishedAtMicros::from_unix_micros(0)

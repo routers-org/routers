@@ -1,6 +1,8 @@
-use chrono::{DateTime, Datelike, Duration, Weekday};
 use core::mem;
 use core::ops::Add;
+use jiff::civil::Weekday;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Deserializer};
 
 use crate::datasource::date::UtcDate;
@@ -50,7 +52,7 @@ impl Iterator for Range<UtcDate> {
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.start() <= self.end() {
-            let next = self.start().0.add(Duration::days(1));
+            let next = self.start().0.add(SignedDuration::from_hours(24));
             Some(mem::replace(self.split_mut().0, UtcDate(next)))
         } else {
             None
@@ -74,13 +76,13 @@ impl<'de> Deserialize<'de> for Weekdays {
             .map_err(serde::de::Error::custom)?
             .into_iter()
             .map(|n| match n {
-                0 => Ok(Weekday::Mon),
-                1 => Ok(Weekday::Tue),
-                2 => Ok(Weekday::Wed),
-                3 => Ok(Weekday::Thu),
-                4 => Ok(Weekday::Fri),
-                5 => Ok(Weekday::Sat),
-                6 => Ok(Weekday::Sun),
+                0 => Ok(Weekday::Monday),
+                1 => Ok(Weekday::Tuesday),
+                2 => Ok(Weekday::Wednesday),
+                3 => Ok(Weekday::Thursday),
+                4 => Ok(Weekday::Friday),
+                5 => Ok(Weekday::Saturday),
+                6 => Ok(Weekday::Sunday),
                 _ => Err(serde::de::Error::custom("invalid weekday number")),
             })
             .collect::<Result<Vec<Weekday>, _>>()?;
@@ -97,8 +99,12 @@ pub struct DatedRange {
 
 impl DatedRange {
     pub fn within(&self, timestamp: i64) -> bool {
-        DateTime::from_timestamp(timestamp, 0).is_some_and(|date| {
-            self.dates.within(UtcDate(date)) && self.days.0.contains(&date.weekday())
+        Timestamp::from_second(timestamp).is_ok_and(|date| {
+            self.dates.within(UtcDate(date))
+                && self
+                    .days
+                    .0
+                    .contains(&date.to_zoned(TimeZone::UTC).weekday())
         })
     }
 }

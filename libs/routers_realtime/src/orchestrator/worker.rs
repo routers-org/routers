@@ -1874,7 +1874,6 @@ mod tests {
     use core::sync::atomic::{AtomicUsize, Ordering};
 
     use async_nats::HeaderMap;
-    use chrono::{DateTime, Utc};
     use geo::Point;
     use routers_network::mock::MockEntryId;
     use routers_transition::matcher::{Origin, Trip};
@@ -2370,7 +2369,7 @@ freshness_budget_ms = 30000
     ) -> u64 {
         let payload = Payload {
             vehicle_id: VehicleId(vehicle),
-            timestamp: DateTime::<Utc>::from_timestamp_micros(ts_us).unwrap(),
+            timestamp: jiff::Timestamp::from_microsecond(ts_us).unwrap(),
             point,
         };
         let bytes = payload.encode().unwrap();
