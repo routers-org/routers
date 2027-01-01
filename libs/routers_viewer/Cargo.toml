@@ -23,7 +23,8 @@ dotenv = { workspace = true }
 env_logger = { workspace = true }
 
 # UI Dependencies
-eframe = "0.37.0"
+eframe = { version = "0.37.0", default-features = false, features = ["clipboard", "default_fonts", "links", "system_fonts", "wayland", "wgpu", "x11"] }
+winit = { version = "0.30", default-features = false, features = ["wayland-dlopen", "wayland-csd-adwaita-notitle"] }
 egui = "0.37.0"
 walkers = { version = "0.65", features = ["serde"] } # Version compatible with egui 0.37
 
