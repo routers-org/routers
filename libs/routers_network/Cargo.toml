@@ -1,6 +1,6 @@
 [package]
 name = "routers_network"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 description = "Network Primitives for Routers"
 license = "PolyForm-Noncommercial-1.0.0"

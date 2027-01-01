@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.1] - 2027-01-01
+
+### 🐛 Bug Fixes
+
+- Re-license to Polyform Noncommercial 1.0.0
+- Rm file from git track
+- *(deps)* Resolve RUSTSEC advisories via patch upgrades
+- *(deps)* Bump ab_glyph to 0.2.33 for owned_ttf_parser 0.25.3
+- *(deps)* Upgrade geo to 0.34 to build against patched heapless
+- *(deps)* Move from chrono/humantime/polars to jiff and csv
+- *(deps)* Keep polars in replay; parse CLI durations as jiff SignedDuration
+- *(deps)* Read replay CSV with csv + serde, reject negative CLI durations
+- *(deps)* Ignore chrono unmaintained advisory
+- *(deps)* Drop viewer screen-reader support and titlebar font
+
+### ⚡ Performance
+
+- *(tz)* Return static zone refs inline instead of cloned Vec
+- Static Zone References & Inlining Results ([#400](https://github.com/routers-org/routers/pull/400))
+
+### ⚙️ Miscellaneous Tasks
+
+- Drop viewer dependency comments
+
+
+
 ## [0.7.0] - 2026-11-16
 
 ### 🚀 Features

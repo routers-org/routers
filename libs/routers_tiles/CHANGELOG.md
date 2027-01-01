@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.1.8] - 2027-01-01
+
+### 🐛 Bug Fixes
+
+- Re-license to Polyform Noncommercial 1.0.0
+- *(deps)* Move from chrono/humantime/polars to jiff and csv
+
+
+
 ## [0.1.7] - 2026-10-07
 
 ### ⚙️ Miscellaneous Tasks
